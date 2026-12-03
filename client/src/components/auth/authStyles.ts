@@ -1,0 +1,102 @@
+import type { CSSProperties } from 'react';
+import { C, FONTS, rem } from '../../theme';
+
+/** Shared look for the sign-in screen and its pieces, so every part draws from the same tokens. */
+export const authStyles: Record<string, CSSProperties> = {
+  page: {
+    minHeight: '100vh',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: rem(16),
+    background: C.paper,
+    fontFamily: FONTS.ui,
+    color: C.ink,
+  },
+  card: {
+    width: '100%',
+    maxWidth: rem(360),
+    display: 'flex',
+    flexDirection: 'column',
+    gap: rem(12),
+    padding: rem(24),
+    background: C.paperDark,
+    borderRadius: rem(10),
+  },
+  title: {
+    margin: 0,
+    fontFamily: FONTS.head,
+    fontSize: rem(28),
+    fontWeight: 600,
+  },
+  lead: {
+    margin: 0,
+    fontSize: rem(14),
+    color: C.inkSoft,
+    lineHeight: 1.4,
+  },
+  field: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: rem(4),
+  },
+  label: {
+    fontSize: rem(13),
+    color: C.inkSoft,
+  },
+  input: {
+    padding: `${rem(8)} ${rem(10)}`,
+    fontSize: rem(15),
+    fontFamily: FONTS.ui,
+    color: C.ink,
+    background: C.paper,
+    border: `1px solid ${C.pencilLight}`,
+    borderRadius: rem(6),
+  },
+  hint: {
+    fontSize: rem(12),
+    color: C.pencil,
+  },
+  error: {
+    margin: 0,
+    fontSize: rem(14),
+    color: C.coral,
+  },
+  divider: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: rem(8),
+    fontSize: rem(12),
+    color: C.pencil,
+  },
+  dividerLine: {
+    flex: 1,
+    height: 1,
+    background: C.pencilLight,
+  },
+  primaryButton: {
+    padding: `${rem(10)} ${rem(14)}`,
+    fontSize: rem(15),
+    fontFamily: FONTS.ui,
+    fontWeight: 600,
+    color: C.paper,
+    background: C.ink,
+    border: 'none',
+    borderRadius: rem(6),
+    cursor: 'pointer',
+    textAlign: 'center',
+    textDecoration: 'none',
+  },
+  providerButton: {
+    padding: `${rem(10)} ${rem(14)}`,
+    fontSize: rem(15),
+    fontFamily: FONTS.ui,
+    color: C.ink,
+    background: C.paper,
+    border: `1px solid ${C.pencilLight}`,
+    borderRadius: rem(6),
+    cursor: 'pointer',
+    textAlign: 'center',
+    textDecoration: 'none',
+  },
+};

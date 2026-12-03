@@ -1,5 +1,5 @@
 import api from './client';
-import type { Task } from '../types';
+import type { Task, TaskPatch } from '../types';
 
 export interface ApiTask {
   id: string;
@@ -37,7 +37,7 @@ function toTask(t: ApiTask): Task {
 export const tasksApi = {
   getAll: () => api.get<ApiTask[]>('/tasks').then(r => r.data.map(toTask)),
   create: (data: Omit<Task, 'id' | 'createdAt'>) => api.post<ApiTask>('/tasks', data).then(r => toTask(r.data)),
-  update: (id: string, data: Partial<Task>) => api.put<ApiTask>(`/tasks/${id}`, data).then(r => toTask(r.data)),
+  update: (id: string, data: TaskPatch) => api.put<ApiTask>(`/tasks/${id}`, data).then(r => toTask(r.data)),
   move: (id: string, status: string) => api.patch<ApiTask>(`/tasks/${id}/status`, { status }).then(r => toTask(r.data)),
   reorder: (status: string, orderedIds: string[]) => api.post('/tasks/reorder', { status, orderedIds }),
   delete: (id: string) => api.delete(`/tasks/${id}`),

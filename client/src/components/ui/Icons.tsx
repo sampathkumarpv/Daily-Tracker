@@ -26,7 +26,15 @@
  * ============================================================================
  */
 
-import { C, FONTS } from '../../theme';
+import { C, FONTS, HIGHLIGHT_COLORS, TEXT_COLORS } from '../../theme';
+import { useRecoloredImage } from '../../hooks/useRecoloredImage';
+import {
+  brushHexOf,
+  CRAYON_RED_BAND,
+  MARKER_GREEN_BAND,
+  MARKER_ICON_SRC,
+  TEXT_COLOR_ICON_SRC,
+} from '../../editor/highlighterTool';
 
 const svgProps = (color: string, size: number) => ({
   width: size,
@@ -37,6 +45,145 @@ const svgProps = (color: string, size: number) => ({
   strokeLinecap: 'round' as const,
   strokeLinejoin: 'round' as const,
 });
+
+// Export glyph: supplied as a PNG (public/images/export-icon.png), so it keeps its own colours
+// and ignores the `color` prop. Used for "export / download" actions.
+export const IconExport = ({ size = 14 }: { size?: number }) => (
+  // Rotated 90° counter-clockwise (CSS -90deg) to match the requested orientation; the PNG itself is unchanged
+  <img
+    src="/images/export-icon.png"
+    alt=""
+    width={size}
+    height={size}
+    style={{ display: 'block', transform: 'rotate(-90deg)' }}
+  />
+);
+
+const HIGHLIGHT_DEFAULT_COLOR = HIGHLIGHT_COLORS[0].value;
+const TEXT_DEFAULT_COLOR = TEXT_COLORS[0].value;
+
+/**
+ * Colour-tinted artwork with a colour bar underneath. Only the chosen hue band of the artwork
+ * takes `color`; the rest is shown as drawn. The bar runs from the left edge, where the tool's
+ * tip is, to the right, like a stroke made with that tool.
+ */
+interface ColorMarkerIconProps {
+  src: string;
+  hueBand: { hueMin: number; hueMax: number; minSaturation: number };
+  /** Colour to use when none is set. Must be a theme token that carries a hex fallback. */
+  defaultColor: string;
+  size?: number;
+  color?: string;
+}
+
+const ColorMarkerIcon = ({ src, hueBand, defaultColor, size = 16, color }: ColorMarkerIconProps) => {
+  const activeColor = color ?? defaultColor;
+  const tinted = useRecoloredImage(src, hueBand, brushHexOf(activeColor));
+  const strokeHeight = Math.max(2, Math.round(size / 6));
+  return (
+    <span style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'flex-start', width: size }}>
+      <img src={tinted} alt="" width={size} height={size} style={{ display: 'block' }} />
+      <span
+        aria-hidden="true"
+        style={{ display: 'block', width: size, height: strokeHeight, marginTop: 1, borderRadius: 1, background: activeColor }}
+      />
+    </span>
+  );
+};
+
+// Highlighter: Icons8 marker artwork (icons8-marker-pen-80.png). Its green band and tip take the brush colour.
+export const IconHighlighter = ({ size = 16, color }: { size?: number; color?: string }) => (
+  <ColorMarkerIcon
+    src={MARKER_ICON_SRC}
+    hueBand={MARKER_GREEN_BAND}
+    defaultColor={HIGHLIGHT_DEFAULT_COLOR}
+    size={size}
+    color={color}
+  />
+);
+
+// Text colour: Icons8 crayon artwork (icons8-crayon-80.png). Its red band takes the text colour.
+// The red hues wrap around 0°, so the band runs from 330° through 0° to 20°.
+export const IconTextColor = ({ size = 16, color }: { size?: number; color?: string }) => (
+  <ColorMarkerIcon
+    src={TEXT_COLOR_ICON_SRC}
+    hueBand={CRAYON_RED_BAND}
+    defaultColor={TEXT_DEFAULT_COLOR}
+    size={size}
+    color={color}
+  />
+);
+
+// Image glyph: PNG (public/images/image-icon.png), keeps its own colours and ignores `color`.
+// Used for "insert image" actions.
+export const IconImage = ({ size = 14 }: { size?: number }) => (
+  <img src="/images/image-icon.png" alt="" width={size} height={size} style={{ display: 'block' }} />
+);
+
+// Toolbar glyphs supplied as PNGs (public/images/*). They keep their own colours and ignore
+// `color`. Each is decorative: the button's title/aria-label carries the name, not the picture.
+const PngGlyph = ({ src, size }: { src: string; size: number }) => (
+  <img src={src} alt="" width={size} height={size} style={{ display: 'block' }} />
+);
+
+export const IconReminder = ({ size = 20 }: { size?: number }) => (
+  <PngGlyph src="/images/reminder-icon.png" size={size} />
+);
+
+export const IconTable = ({ size = 20 }: { size?: number }) => (
+  <PngGlyph src="/images/table-icon.png" size={size} />
+);
+
+export const IconList = ({ size = 20 }: { size?: number }) => (
+  <PngGlyph src="/images/list-icon.png" size={size} />
+);
+
+export const IconCode = ({ size = 20 }: { size?: number }) => (
+  <PngGlyph src="/images/code-icon.png" size={size} />
+);
+
+export const IconDate = ({ size = 20 }: { size?: number }) => (
+  <PngGlyph src="/images/date-icon.png" size={size} />
+);
+
+export const IconChecklist = ({ size = 20 }: { size?: number }) => (
+  <PngGlyph src="/images/checkbox-icon.png" size={size} />
+);
+
+export const IconFile = ({ size = 20 }: { size?: number }) => (
+  <PngGlyph src="/images/file-icon.png" size={size} />
+);
+
+// Link glyph is drawn at 45° so the chain reads diagonally; rotation is CSS, the PNG is untouched
+export const IconLink = ({ size = 20 }: { size?: number }) => (
+  <img
+    src="/images/link-icon.png"
+    alt=""
+    width={size}
+    height={size}
+    style={{ display: 'block', transform: 'rotate(45deg)' }}
+  />
+);
+
+// Colour palette glyph: PNG (public/images/color-palette-icon.png), keeps its own colours.
+export const IconPalette = ({ size = 16 }: { size?: number }) => (
+  <img src="/images/color-palette-icon.png" alt="" width={size} height={size} style={{ display: 'block' }} />
+);
+
+// Padlock glyphs: closed when locked, open when unlocked
+export const IconLock = ({ size = 14, color }: { size?: number; color?: string }) => (
+  <svg {...svgProps(color ?? C.ink, size)} viewBox="0 0 16 16">
+    <rect x="3.5" y="7" width="9" height="6.5" rx="1.2" />
+    <path d="M5.5 7 V5 A2.5 2.5 0 0 1 10.5 5 V7" />
+  </svg>
+);
+
+export const IconUnlock = ({ size = 14, color }: { size?: number; color?: string }) => (
+  <svg {...svgProps(color ?? C.ink, size)} viewBox="0 0 16 16">
+    <rect x="3.5" y="7" width="9" height="6.5" rx="1.2" />
+    <path d="M5.5 7 V5 A2.5 2.5 0 0 1 10.5 5" />
+  </svg>
+);
 
 export const IconClip = ({ size = 14, color }: { size?: number; color?: string }) => (
   <svg {...svgProps(color ?? C.pencil, size)} viewBox="0 0 16 16">
@@ -71,10 +218,36 @@ export const IconBell = ({ size = 14, color }: { size?: number; color?: string }
   </svg>
 );
 
+// Full-colour illustrations from public/images; they keep their own colours, so no colour prop
+const IllustrationIcon = ({ src, size }: { src: string; size: number }) => (
+  <img src={src} alt="" width={size} height={size} style={{ display: 'block', objectFit: 'contain' }} />
+);
+
+export const IconFolders = ({ size = 14 }: { size?: number }) => (
+  <IllustrationIcon src="/images/folders.png" size={size} />
+);
+
+export const IconTopics = ({ size = 14 }: { size?: number }) => (
+  <IllustrationIcon src="/images/topics.png" size={size} />
+);
+
+// Notebook icon: outlined book with a title line and a bottom page strip (24-unit grid)
 export const IconBook = ({ size = 14, color }: { size?: number; color?: string }) => (
-  <svg {...svgProps(color ?? C.pencil, size)} viewBox="0 0 16 16">
-    <path d="M2.5 3 H7 Q8 3 8 4 V13.5 Q8 12.5 7 12.5 H2.5 Z" />
-    <path d="M13.5 3 H9 Q8 3 8 4 V13.5 Q8 12.5 9 12.5 H13.5 Z" />
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke={color ?? C.pencil}
+    strokeWidth={1.5}
+    strokeLinecap="round"
+    strokeLinejoin="round"
+  >
+    <path d="M4.5 2.5 H19.5 V17.5" />
+    <path d="M4.5 2.5 V21.5 H19.5" />
+    <path d="M4.5 17.5 H19.5" />
+    <path d="M17.5 17.5 V21.5" />
+    <path d="M8 7.25 H16" />
   </svg>
 );
 
@@ -95,11 +268,19 @@ export const IconX = ({ size = 16, color }: { size?: number; color?: string }) =
   </svg>
 );
 
-export const IconTrash = ({ size = 16, color }: { size?: number; color?: string }) => (
-  <svg {...svgProps(color ?? C.pencil, size)} viewBox="0 0 16 16">
-    <path d="M3 4 H13 M6 4 V2 H10 V4 M5 4 V14 H11 V4 M7 7 V11 M9 7 V11" />
-  </svg>
-);
+// Filled bin (solid body, handle, lid bar; paper-coloured slots) — not a stroke icon
+export const IconTrash = ({ size = 16, color }: { size?: number; color?: string }) => {
+  const fillColor = color ?? C.pencil;
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill={fillColor} stroke="none">
+      <rect x="4" y="0" width="6.4" height="1.6" rx="0.8" />
+      <rect x="0" y="3.25" width="14.4" height="1.6" rx="0.8" />
+      <path d="M1.6 4.8 H12.8 V12.9 Q12.8 16 9.7 16 H4.7 Q1.6 16 1.6 12.9 Z" />
+      <rect x="4.8" y="6.4" width="1.6" height="6.4" rx="0.8" fill={C.paper} />
+      <rect x="8" y="6.4" width="1.6" height="6.4" rx="0.8" fill={C.paper} />
+    </svg>
+  );
+};
 
 export const IconExpand = ({ size = 16, color }: { size?: number; color?: string }) => (
   <svg {...svgProps(color ?? C.pencil, size)} viewBox="0 0 16 16">
@@ -281,3 +462,17 @@ export function SketchCheck({
     </span>
   );
 }
+
+export const IconUser = ({ size = 14, color }: { size?: number; color?: string }) => (
+  <svg {...svgProps(color ?? C.pencil, size)} viewBox="0 0 16 16">
+    <circle cx="8" cy="5" r="3" />
+    <path d="M2 14.5 Q2 9.5 8 9.5 Q14 9.5 14 14.5 Z" />
+  </svg>
+);
+
+export const IconLogOut = ({ size = 14, color }: { size?: number; color?: string }) => (
+  <svg fill="none" stroke={color ?? C.pencil} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" width={size} height={size} viewBox="0 0 16 16">
+    <path d="M6 2.5 H3 Q1.5 2.5 1.5 4 V12 Q1.5 13.5 3 13.5 H6" />
+    <path d="M6.5 8 H14.5 M11.5 5 L14.5 8 L11.5 11" />
+  </svg>
+);

@@ -1,9 +1,11 @@
 import { useEffect, useState, useCallback } from 'react';
-import { C, FONTS } from './theme';
+import { C, FONTS, pickRandomNotecardTint } from './theme';
 import { useStore } from './hooks/useStore';
+import { useAuth } from './hooks/useAuth';
 import { useToasts, ToastContainer } from './components/ui/Toast';
 import { ThemePanel } from './components/ui/ThemePanel';
 import { LoadingScreen } from './components/ui/LoadingScreen';
+import { AnimatedReminder } from './components/ui/AnimatedReminder';
 import { TopBar } from './components/layout/TopBar';
 import { Sidebar } from './components/layout/Sidebar';
 import { KanbanBoard } from './components/kanban/KanbanBoard';
@@ -44,9 +46,11 @@ function getCalendarParamsFromUrl(): { date?: string; from?: string; to?: string
 
 export default function App() {
   const store = useStore();
+  const { user, signOut } = useAuth();
   const { toasts, dismissToast, showReminder } = useToasts();
   const [themePanelOpen, setThemePanelOpen] = useState(false);
   const [focusedTaskId, setFocusedTaskId] = useState<string | null>(null);
+  const [animatedReminderMessage, setAnimatedReminderMessage] = useState<string | null>(null);
 
   // Selected topic for topic-detail view
   const [selectedTopicId, setSelectedTopicId] = useState<string | null>(null);
@@ -95,12 +99,13 @@ export default function App() {
     }
   }, []);
 
-  // Subscribe to reminder notifications
+  // Subscribe to reminder notifications - show animated Tom & Jerry reminder!
   useEffect(() => {
     store.onReminderFire((reminder) => {
-      showReminder(reminder.label);
+      // Show the fun animated reminder
+      setAnimatedReminderMessage(reminder.label);
     });
-  }, [store.onReminderFire, showReminder]);
+  }, [store.onReminderFire]);
 
   const selectedTask = store.tasks.find((t) => t.id === store.selectedTaskId) ?? null;
   const selectedNotecard = store.notecards.find((nc) => nc.id === store.selectedNotecardId) ?? null;
@@ -294,7 +299,7 @@ export default function App() {
   if (store.loading || store.loadError) {
     return (
       <LoadingScreen
-        appName="TaskFlow"
+        appName="Suvadi"
         error={store.loadError}
         onRetry={store.loadError ? store.retryLoad : undefined}
       />
@@ -339,6 +344,9 @@ export default function App() {
           topics={store.topics}
           projects={store.projects}
           selectedTopicId={store.activeView === 'topic-detail' ? selectedTopicId : null}
+          userName={user?.displayName}
+          userEmail={user?.email}
+          onSignOut={signOut}
         />
 
         <main
@@ -359,6 +367,9 @@ export default function App() {
         <TaskModal
           task={selectedTask}
           notecards={store.notecards}
+          reminders={store.reminders}
+          topics={store.topics}
+          projects={store.projects}
           onClose={store.closeTask}
           onOpenCardPicker={store.openCardPicker}
           onDetachCard={(ncId) => store.detachCard(selectedTask.id, ncId)}
@@ -374,6 +385,14 @@ export default function App() {
             store.deleteTask(selectedTask.id);
             store.closeTask();
           }}
+          onAddReminder={(data) => {
+            store.addReminder({
+              entityType: 'task',
+              entityId: selectedTask.id,
+              ...data,
+            });
+          }}
+          onDeleteReminder={store.deleteReminder}
         />
       )}
 
@@ -397,7 +416,7 @@ export default function App() {
                 content: '',
                 checkItems: [],
                 attachments: [],
-                tint: `var(--color-${notebook.color}Soft)`,
+                tint: pickRandomNotecardTint(),
               });
             }
           }}
@@ -405,8 +424,37 @@ export default function App() {
         />
       )}
 
-      {/* Toast notifications for reminders */}
+      {/* Toast notifications */}
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />
+
+      {/* Tom & Jerry animated reminder! */}
+      {animatedReminderMessage && (
+        <AnimatedReminder
+          message={animatedReminderMessage}
+          onComplete={() => setAnimatedReminderMessage(null)}
+        />
+      )}
+
+      {/* TEST BUTTON */}
+      <button
+        onClick={() => setAnimatedReminderMessage('Test')}
+        style={{
+          position: 'fixed',
+          bottom: 20,
+          right: 20,
+          zIndex: 1000,
+          padding: '12px 20px',
+          background: '#FF6B6B',
+          color: 'white',
+          border: 'none',
+          borderRadius: 8,
+          fontSize: 16,
+          fontWeight: 700,
+          cursor: 'pointer',
+        }}
+      >
+        🐱🐭 Test Animation
+      </button>
     </div>
   );
 }

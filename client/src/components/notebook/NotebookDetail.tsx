@@ -15,11 +15,13 @@ import {
   arrayMove,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { C, FONTS, SHADOWS, OVERLAYS, NOTEBOOK_COLORS } from '../../theme';
+import { C, FONTS, SHADOWS, OVERLAYS, NOTEBOOK_COLORS, pickRandomNotecardTint } from '../../theme';
 import { SketchBox } from '../ui/SketchBox';
-import { IconPlus, IconX, IconBell, IconClip } from '../ui/Icons';
-import type { Notebook, Notecard, NotebookColor } from '../../types';
-import { resolveNotebookColor } from '../../utils/notebookColor';
+import { IconPlus, IconX, IconBell, IconClip, IconTrash } from '../ui/Icons';
+import { ConfirmDialog } from '../ui/ConfirmDialog';
+import type { Notebook, Notecard } from '../../types';
+import { NotebookIcon } from '../ui/NotebookIcon';
+import { LockButton } from '../ui/LockButton';
 
 interface Props {
   notebook: Notebook;
@@ -35,25 +37,17 @@ interface Props {
   onUpdateNotebook: (id: string, patch: Partial<Notebook>) => void;
 }
 
-function getColorValue(colorKey: NotebookColor | string): string {
-  const colorMap: Record<string, string> = {
-    coral: 'var(--color-coralSoft)',
-    teal: 'var(--color-tealSoft)',
-    yellow: 'var(--color-yellowSoft)',
-    lilac: 'var(--color-lilacSoft)',
-    pencil: 'var(--color-paperDark)',
-  };
-  return colorMap[colorKey] ?? C.paperDark;
-}
-
 interface NotecardItemProps {
   notecard: Notecard;
   onClick: () => void;
+  onDelete?: () => void;
   isDragging?: boolean;
   rotate?: number;
 }
 
-function NotecardItem({ notecard, onClick, isDragging, rotate = 0 }: NotecardItemProps) {
+function NotecardItem({ notecard, onClick, onDelete, isDragging, rotate = 0 }: NotecardItemProps) {
+  // Delete button is shown only while hovering, matching the task list's delete affordance
+  const [isHovered, setIsHovered] = useState(false);
   const attachedCount = notecard.attachedTaskIds?.length ?? 0;
   const hasReminder = !!notecard.reminder;
   const checkDone = notecard.checkItems?.filter((ci) => ci.done).length ?? 0;
@@ -92,17 +86,49 @@ function NotecardItem({ notecard, onClick, isDragging, rotate = 0 }: NotecardIte
         opacity: isDragging ? 0.5 : 1,
       }}
       onMouseEnter={(e) => {
+        setIsHovered(true);
         if (!isDragging) {
           (e.currentTarget as HTMLDivElement).style.transform = 'rotate(0deg) scale(1.03)';
         }
       }}
       onMouseLeave={(e) => {
+        setIsHovered(false);
         if (!isDragging) {
           (e.currentTarget as HTMLDivElement).style.transform = `rotate(${rotate}deg)`;
         }
       }}
     >
       <SketchBox stroke={C.ink} strokeWidth={1.4} rough={1.1} radius={3} />
+      {onDelete && isHovered && (
+        <button
+          name="notecard-delete-button"
+          onClick={(e) => {
+            // Keep the click from also opening the card
+            e.stopPropagation();
+            onDelete();
+          }}
+          title="Delete notecard"
+          style={{
+            position: 'absolute',
+            top: 6,
+            right: 6,
+            zIndex: 2,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 4,
+            background: 'transparent',
+            border: 'none',
+            cursor: 'pointer',
+            opacity: 0.6,
+            transition: 'opacity 0.15s',
+          }}
+          onMouseEnter={(e) => (e.currentTarget.style.opacity = '1')}
+          onMouseLeave={(e) => (e.currentTarget.style.opacity = '0.6')}
+        >
+          <IconTrash size={14} color={C.coral} />
+        </button>
+      )}
       <div style={{ position: 'relative', zIndex: 1 }}>
         <div style={{ fontFamily: FONTS.caveat, fontSize: 17, fontWeight: 700, color: C.ink, marginBottom: 4 }}>
           {notecard.title}
@@ -144,10 +170,12 @@ function NotecardItem({ notecard, onClick, isDragging, rotate = 0 }: NotecardIte
 function SortableNotecard({
   notecard,
   onClick,
+  onDelete,
   index,
 }: {
   notecard: Notecard;
   onClick: () => void;
+  onDelete?: () => void;  // omitted while the notebook is locked, which hides the delete control
   index: number;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
@@ -164,6 +192,7 @@ function SortableNotecard({
       <NotecardItem
         notecard={notecard}
         onClick={onClick}
+        onDelete={onDelete}
         isDragging={isDragging}
         rotate={(index % 3 - 1) * 0.8}
       />
@@ -174,12 +203,11 @@ function SortableNotecard({
 interface CreateNotecardModalProps {
   notebookId: string;
   notebookName: string;
-  notebookColor: string;
   onClose: () => void;
   onCreate: (notecard: Omit<Notecard, 'id' | 'createdAt' | 'updatedAt' | 'order'>) => void;
 }
 
-function CreateNotecardModal({ notebookId, notebookName, notebookColor, onClose, onCreate }: CreateNotecardModalProps) {
+function CreateNotecardModal({ notebookId, notebookName, onClose, onCreate }: CreateNotecardModalProps) {
   const [title, setTitle] = useState('');
 
   const handleCreate = () => {
@@ -194,7 +222,7 @@ function CreateNotecardModal({ notebookId, notebookName, notebookColor, onClose,
       content: '',
       checkItems: [],
       attachments: [],
-      tint: getColorValue(notebookColor),
+      tint: pickRandomNotecardTint(),
     });
     onClose();
   };
@@ -309,12 +337,14 @@ export function NotebookDetail({
   onOpenNotecard,
   onBack,
   onAddNotecard,
+  onDeleteNotecard,
   onReorderNotecards,
   onMoveNotecardToNotebook,
   onUpdateNotebook,
 }: Props) {
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(null);
+  const [pendingDeleteCard, setPendingDeleteCard] = useState<Notecard | null>(null);
 
   // Double-click to edit notebook name
   const [isEditingName, setIsEditingName] = useState(false);
@@ -359,11 +389,13 @@ export function NotebookDetail({
   }, [showColorPicker]);
 
   const handleNameDoubleClick = () => {
+    if (notebook.locked) return; // locked notebooks keep their name
     originalNameRef.current = notebook.name; // Store original before editing
     setIsEditingName(true);
   };
 
   const handleColorSelect = (color: string) => {
+    if (notebook.locked) return;
     onUpdateNotebook(notebook.id, { color });
     setShowColorPicker(false);
   };
@@ -450,25 +482,18 @@ export function NotebookDetail({
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, position: 'relative' }}>
           {/* Color icon - click to open color picker */}
           <span
-            onClick={() => setShowColorPicker(!showColorPicker)}
-            title="Click to change color"
-            style={{
-              width: 10,
-              height: 13,
-              background: resolveNotebookColor(notebook.color),
-              border: `1.3px solid ${C.ink}`,
-              borderRadius: '1px 3px 3px 1px',
-              flexShrink: 0,
-              cursor: 'pointer',
-              transition: 'transform 0.15s',
-            }}
+            onClick={() => { if (!notebook.locked) setShowColorPicker(!showColorPicker); }}
+            title={notebook.locked ? 'Locked: unlock to change colour' : 'Click to change color'}
+            style={{ display: 'inline-flex', flexShrink: 0, cursor: 'pointer', transition: 'transform 0.15s' }}
             onMouseEnter={(e) => {
               (e.currentTarget as HTMLSpanElement).style.transform = 'scale(1.2)';
             }}
             onMouseLeave={(e) => {
               (e.currentTarget as HTMLSpanElement).style.transform = 'scale(1)';
             }}
-          />
+          >
+            <NotebookIcon notebookId={notebook.id} color={notebook.color} size={14} />
+          </span>
 
           {/* Color picker popup */}
           {showColorPicker && (
@@ -565,8 +590,15 @@ export function NotebookDetail({
           {cards.length} cards
         </span>
         <div style={{ flex: 1 }} />
+        <LockButton
+          locked={Boolean(notebook.locked)}
+          title={notebook.locked ? 'Unlock notebook' : 'Lock notebook'}
+          onToggle={() => onUpdateNotebook(notebook.id, { locked: !notebook.locked })}
+        />
         <button
-          onClick={() => setShowCreateModal(true)}
+          onClick={() => { if (!notebook.locked) setShowCreateModal(true); }}
+          disabled={Boolean(notebook.locked)}
+          title={notebook.locked ? 'Unlock the notebook to add cards' : 'New card'}
           style={{
             display: 'flex',
             alignItems: 'center',
@@ -619,16 +651,7 @@ export function NotebookDetail({
                 color: C.inkSoft,
               }}
             >
-              <span
-                style={{
-                  width: 8,
-                  height: 11,
-                  background: resolveNotebookColor(nb.color),
-                  border: `1px solid ${C.ink}`,
-                  borderRadius: '1px 2px 2px 1px',
-                  flexShrink: 0,
-                }}
-              />
+              <NotebookIcon notebookId={nb.id} color={nb.color} size={12} />
               <span style={{ fontFamily: FONTS.kalam, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                 {nb.name}
               </span>
@@ -639,7 +662,7 @@ export function NotebookDetail({
         {/* card grid */}
         <div style={{ flex: 1, overflow: 'auto' }}>
           <DndContext
-            sensors={sensors}
+            sensors={notebook.locked ? [] : sensors}
             collisionDetection={closestCenter}
             onDragStart={handleDragStart}
             onDragEnd={handleDragEnd}
@@ -658,11 +681,13 @@ export function NotebookDetail({
                     key={nc.id}
                     notecard={nc}
                     onClick={() => onOpenNotecard(nc.id)}
+                    onDelete={notebook.locked ? undefined : () => setPendingDeleteCard(nc)}
                     index={i}
                   />
                 ))}
 
-                {/* add new card */}
+                {/* add new card (hidden while the notebook is locked) */}
+                {!notebook.locked && (
                 <div
                   onClick={() => setShowCreateModal(true)}
                   style={{
@@ -680,6 +705,7 @@ export function NotebookDetail({
                   <IconPlus size={20} color={C.pencil} />
                   <span style={{ fontFamily: FONTS.caveat, fontSize: 15, color: C.pencil }}>new card</span>
                 </div>
+                )}
               </div>
             </SortableContext>
 
@@ -692,12 +718,24 @@ export function NotebookDetail({
         </div>
       </div>
 
+      {/* Delete confirmation for a card (replaces the browser's confirm popup) */}
+      {pendingDeleteCard && (
+        <ConfirmDialog
+          title="Delete this notecard?"
+          message={`"${pendingDeleteCard.title}" will be permanently deleted. Any tasks it is attached to will be detached.`}
+          onCancel={() => setPendingDeleteCard(null)}
+          onConfirm={() => {
+            onDeleteNotecard(pendingDeleteCard.id);
+            setPendingDeleteCard(null);
+          }}
+        />
+      )}
+
       {/* Create Modal */}
       {showCreateModal && (
         <CreateNotecardModal
           notebookId={notebook.id}
           notebookName={notebook.name}
-          notebookColor={notebook.color}
           onClose={() => setShowCreateModal(false)}
           onCreate={onAddNotecard}
         />

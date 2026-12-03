@@ -1,9 +1,57 @@
 import { useState } from 'react';
 import { C, FONTS } from '../../theme';
-import { IconBook, IconPlus, IconFolder, IconChevronDown, IconChevronRight, IconSettings } from '../ui/Icons';
+import { IconFolders, IconTopics, IconPlus, IconChevronDown, IconChevronRight, IconSettings, IconUser, IconLogOut } from '../ui/Icons';
 import type { View, Topic, Project } from '../../types';
 import type { Notebook } from '../../types';
-import { resolveNotebookColor } from '../../utils/notebookColor';
+import { NotebookIcon } from '../ui/NotebookIcon';
+import { ProfileSummary } from '../profile/ProfileSummary';
+
+/** Bordered button in the sidebar account row. */
+const accountButton: React.CSSProperties = {
+  display: 'flex',
+  alignItems: 'center',
+  gap: 8,
+  padding: '7px 10px',
+  minWidth: 0,
+  fontSize: '0.8125rem',
+  fontFamily: 'inherit',
+  color: C.ink,
+  background: 'transparent',
+  border: `1.5px solid ${C.pencilLight}`,
+  borderRadius: 8,
+  cursor: 'pointer',
+};
+
+/** Red text action for signing out. */
+const signOutButton: React.CSSProperties = {
+  display: 'flex',
+  alignItems: 'center',
+  gap: 8,
+  padding: '4px 2px',
+  fontSize: '0.875rem',
+  fontWeight: 600,
+  fontFamily: 'inherit',
+  color: C.coral,
+  background: 'transparent',
+  border: 'none',
+  cursor: 'pointer',
+  textAlign: 'left',
+};
+
+/** Round initial badge for the signed-in owner. */
+const accountAvatar: React.CSSProperties = {
+  flexShrink: 0,
+  width: 36,
+  height: 36,
+  borderRadius: '50%',
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  fontSize: '1rem',
+  fontWeight: 700,
+  color: C.paper,
+  background: C.teal,
+};
 
 interface Props {
   activeView: View;
@@ -16,6 +64,10 @@ interface Props {
   topics?: Topic[];
   projects?: Project[];
   selectedTopicId?: string | null;
+  // Optional so the sidebar still works where no session exists (e.g. previews)
+  userName?: string;
+  userEmail?: string;
+  onSignOut?: () => void;
 }
 
 const NAV_ITEMS = [
@@ -36,8 +88,12 @@ export function Sidebar({
   topics = [],
   projects = [],
   selectedTopicId,
+  userName,
+  userEmail,
+  onSignOut,
 }: Props) {
   const [expandedTopics, setExpandedTopics] = useState<Set<string>>(new Set());
+  const [profileExpanded, setProfileExpanded] = useState(false);
 
   const toggleTopicExpand = (topicId: string, e: React.MouseEvent) => {
     e.stopPropagation();
@@ -121,7 +177,7 @@ export function Sidebar({
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-            <IconFolder size={11} color={C.pencil} />
+            <IconTopics size={14} />
             <span style={{ fontFamily: FONTS.caveat, fontSize: '0.875rem', fontWeight: 700, color: C.inkSoft }}>
               Topics
             </span>
@@ -277,7 +333,7 @@ export function Sidebar({
             padding: '0 4px',
           }}
         >
-          <IconBook size={11} color={C.pencil} />
+          <IconFolders size={14} />
           <span style={{ fontFamily: FONTS.caveat, fontSize: '0.875rem', fontWeight: 700, color: C.inkSoft }}>
             Notebooks
           </span>
@@ -302,16 +358,7 @@ export function Sidebar({
                 width: '100%',
               }}
             >
-              <span
-                style={{
-                  width: 10,
-                  height: 13,
-                  background: resolveNotebookColor(nb.color),
-                  border: `1.3px solid ${C.ink}`,
-                  borderRadius: '1px 3px 3px 1px',
-                  flexShrink: 0,
-                }}
-              />
+              <NotebookIcon notebookId={nb.id} color={nb.color} size={14} />
               <span>{nb.name}</span>
             </button>
           ))}
@@ -351,6 +398,54 @@ export function Sidebar({
           {pendingRemindersCount} reminder{pendingRemindersCount !== 1 ? 's' : ''}
           <br />
           queued
+        </div>
+      )}
+
+      {onSignOut && (
+        <div name="sidebar-account" style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: '0 4px' }}>
+          {userName && (
+            <div name="sidebar-account-identity" style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+              <div name="sidebar-avatar" style={accountAvatar}>
+                {userName.charAt(0).toUpperCase()}
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+                <span style={{ fontSize: '0.875rem', fontWeight: 600, color: C.ink, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {userName}
+                </span>
+                {userEmail && (
+                  <span style={{ fontSize: '0.75rem', color: C.pencil, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {userEmail}
+                  </span>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Stacked, not side by side: the sidebar is a fixed width and the buttons would clip */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <button
+              type="button"
+              name="sidebar-profile-button"
+              aria-expanded={profileExpanded}
+              onClick={() => setProfileExpanded((open) => !open)}
+              style={accountButton}
+            >
+              <IconUser size={14} color={C.ink} />
+              <span>Profile</span>
+            </button>
+            {/* Placeholder: settings are not built yet, so this stays inert */}
+            <button type="button" name="sidebar-settings-button" disabled style={accountButton}>
+              <IconSettings size={14} color={C.ink} />
+              <span>Settings</span>
+            </button>
+          </div>
+
+          {profileExpanded && <ProfileSummary />}
+
+          <button type="button" name="sidebar-sign-out-button" onClick={onSignOut} style={signOutButton}>
+            <IconLogOut size={14} color={C.coral} />
+            <span>Sign out</span>
+          </button>
         </div>
       )}
     </aside>

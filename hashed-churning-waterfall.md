@@ -1,8 +1,8 @@
-# TaskFlow SaaS Backend Architecture Plan
+# Suvadi SaaS Backend Architecture Plan
 
 ## Overview
 
-Backend for TaskFlow - a multi-tenant SaaS task management application with real-time sync.
+Backend for Suvadi - a multi-tenant SaaS task management application with real-time sync.
 
 ## Tech Stack
 
@@ -283,8 +283,8 @@ taskflow-backend/
 ├── build.gradle.kts
 ├── Dockerfile
 ├── docker-compose.yml
-└── src/main/kotlin/com/taskflow/
-    ├── TaskFlowApplication.kt
+└── src/main/kotlin/com/suvadi/
+    ├── SuvadiApplication.kt
     ├── config/
     │   ├── SecurityConfig.kt
     │   ├── WebSocketConfig.kt

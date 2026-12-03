@@ -3,7 +3,7 @@ import { C, FONTS, SHADOWS, OVERLAYS } from '../../theme';
 import { SketchBox, SketchButton } from '../ui/SketchBox';
 import { IconSearch, IconPlus, IconX } from '../ui/Icons';
 import type { Notecard, Task, Notebook } from '../../types';
-import { resolveNotebookColor } from '../../utils/notebookColor';
+import { NotebookIcon } from '../ui/NotebookIcon';
 
 const MAX_NOTECARDS_PER_TASK = 2;
 
@@ -329,15 +329,7 @@ export function CardPickerModal({ task, notecards, notebooks, onAttach, onCreate
                   onMouseEnter={(e) => (e.currentTarget.style.background = C.paperDark)}
                   onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
                 >
-                  <span
-                    style={{
-                      width: 8,
-                      height: 11,
-                      background: resolveNotebookColor(nb.color),
-                      border: `1px solid ${C.ink}`,
-                      borderRadius: '1px 2px 2px 1px',
-                    }}
-                  />
+                  <NotebookIcon notebookId={nb.id} color={nb.color} size={12} />
                   <span style={{ fontFamily: FONTS.kalam, fontSize: 12, color: C.ink }}>{nb.name}</span>
                 </button>
               ))}

@@ -172,6 +172,23 @@ export const HIGHLIGHT_COLORS = [
   { name: 'purple', value: 'var(--color-highlight-purple, #e9d5ff)' },
 ] as const;
 
+// Full colour palette shown by the editor's "pick any colour" panel.
+// Laid out for an 8-column grid: each column is one hue (red → pink), rows run dark → light,
+// and the last row is neutrals. Plain hex values are used so exported colours stay fixed.
+export const CUSTOM_COLOR_COLUMNS = 8;
+export const CUSTOM_COLOR_PALETTE: readonly string[] = [
+  // dark
+  '#991b1b', '#9a3412', '#854d0e', '#166534', '#115e59', '#1e40af', '#6b21a8', '#9d174d',
+  // medium
+  '#dc2626', '#ea580c', '#ca8a04', '#16a34a', '#0d9488', '#2563eb', '#9333ea', '#db2777',
+  // light
+  '#f87171', '#fb923c', '#facc15', '#4ade80', '#2dd4bf', '#60a5fa', '#c084fc', '#f472b6',
+  // pale
+  '#fecaca', '#fed7aa', '#fef08a', '#bbf7d0', '#ccfbf1', '#bfdbfe', '#e9d5ff', '#fbcfe8',
+  // neutrals
+  '#000000', '#374151', '#6b7280', '#9ca3af', '#d1d5db', '#e5e7eb', '#f9fafb', '#ffffff',
+];
+
 // Notebook color palette
 export const NOTEBOOK_COLORS = [
   '#f9c0c0', // coral/pink
@@ -183,3 +200,24 @@ export const NOTEBOOK_COLORS = [
   '#b8d4e8', // sky
   '#e8d4b8', // tan
 ] as const;
+
+// Light card backgrounds for notecards. The Soft tokens are the same ones the kanban
+// tints use (redefined per theme); the hex pastels are the NOTEBOOK_COLORS mixed 50%
+// towards white. Keep in sync with db/migration/V8__notecard_random_tint.sql.
+export const NOTECARD_TINTS = [
+  'var(--color-coralSoft)',
+  'var(--color-tealSoft)',
+  'var(--color-yellowSoft)',
+  'var(--color-lilacSoft)',
+  '#fce0e0',
+  '#fae0ec',
+  '#dcf0f0',
+  '#eae2f8',
+  '#e4f0dc',
+  '#faf3dc',
+  '#dceaf4',
+  '#f4eadc',
+] as const;
+
+export const pickRandomNotecardTint = (): string =>
+  NOTECARD_TINTS[Math.floor(Math.random() * NOTECARD_TINTS.length)];

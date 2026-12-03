@@ -1,4 +1,4 @@
-# Daily-Tracker / TaskFlow
+# Daily-Tracker / Suvadi
 
 A full-stack daily task tracking application built with **React + TypeScript** (frontend) and **Spring Boot + Kotlin** (backend), backed by **PostgreSQL**.
 
@@ -135,6 +135,25 @@ proxy: {
   '/api': { target: 'http://localhost:8080' }
 }
 ```
+
+---
+
+## 🔐 Sign-in
+
+Suvadi is single-user. On first launch the login screen asks you to create the owner account; after that, only sign-in is offered. Your existing data belongs to that account.
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `SUVADI_JWT_SECRET` | random per start | Signs session tokens. Set a 32+ byte value so sessions survive restarts. |
+| `SUVADI_SESSION_HOURS` | `168` | How long a sign-in lasts (7 days). |
+| `SUVADI_COOKIE_SECURE` | `false` | Set to `true` when served over HTTPS. |
+| `SUVADI_PUBLIC_URL` | `http://localhost:5173` | Address the browser uses for the app. OAuth returns here. |
+| `SUVADI_ZOHO_CLIENT_ID` / `SUVADI_ZOHO_CLIENT_SECRET` | empty | Enables "Sign in with Zoho" when both are set. |
+| `SUVADI_ZOHO_ACCOUNTS_DOMAIN` | `https://accounts.zoho.com` | Your Zoho data centre, e.g. `https://accounts.zoho.in`. |
+
+**Sign in with Zoho:** in the Zoho API Console, create a *Server-based Application* and register the redirect URI `SUVADI_PUBLIC_URL` + `/api/v1/auth/oauth2/callback/zoho` (default `http://localhost:5173/api/v1/auth/oauth2/callback/zoho`). Request the `AaaServer.profile.READ` scope. Only the owner's Zoho account can sign in. Multi-factor prompts (such as OneAuth) are handled on Zoho's sign-in page.
+
+Failed sign-ins are limited to 5 per client, then refused for 15 minutes. Signing out clears the browser cookie; a copied token remains valid until it expires, so keep the session lifetime short if that matters to you.
 
 ---
 

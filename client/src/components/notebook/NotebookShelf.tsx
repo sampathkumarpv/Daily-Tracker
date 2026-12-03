@@ -552,6 +552,9 @@ export function NotebookShelf({
 
     // Dropped on bin → show confirmation dialog
     if (over.id === BIN_ID) {
+      // A locked notebook can't be thrown away; unlock it first
+      const dragged = notebooks.find((nb) => nb.id === active.id);
+      if (dragged?.locked) return;
       setPendingDeleteId(active.id as string);
       return;
     }

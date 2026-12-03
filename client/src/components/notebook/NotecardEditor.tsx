@@ -1,24 +1,17 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { useEditor, EditorContent } from '@tiptap/react';
-import StarterKit from '@tiptap/starter-kit';
-import Underline from '@tiptap/extension-underline';
-import TaskList from '@tiptap/extension-task-list';
-import TaskItem from '@tiptap/extension-task-item';
-import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight';
-import Placeholder from '@tiptap/extension-placeholder';
-import Image from '@tiptap/extension-image';
-import Link from '@tiptap/extension-link';
-import { Table } from '@tiptap/extension-table';
-import { TableRow } from '@tiptap/extension-table-row';
-import { TableCell } from '@tiptap/extension-table-cell';
-import { TableHeader } from '@tiptap/extension-table-header';
-import { TextStyle } from '@tiptap/extension-text-style';
-import { Color } from '@tiptap/extension-color';
-import { Highlight } from '@tiptap/extension-highlight';
-import { common, createLowlight } from 'lowlight';
-import { C, FONTS, SHADOWS, OVERLAYS, TEXT_COLORS, HIGHLIGHT_COLORS } from '../../theme';
+import { useEditor, useEditorState, EditorContent } from '@tiptap/react';
+import { notecardExtensions } from '../../editor/notecardExtensions';
+import { C, FONTS, SHADOWS, OVERLAYS, TEXT_COLORS, HIGHLIGHT_COLORS, CUSTOM_COLOR_PALETTE, CUSTOM_COLOR_COLUMNS } from '../../theme';
 import { SketchBox } from '../ui/SketchBox';
-import { IconBell, IconCalendar, IconClip, IconX } from '../ui/Icons';
+import { ExportMenu } from '../ui/ExportMenu';
+import { OverflowMenu } from '../ui/OverflowMenu';
+import { LockButton } from '../ui/LockButton';
+import { useFixedPanel } from '../../hooks/useFixedPanel';
+import { ColorPalette } from '../ui/ColorPalette';
+import { NotebookIcon } from '../ui/NotebookIcon';
+import { IconReminder, IconBell, IconChecklist, IconClip, IconCode, IconDate, IconFile, IconHighlighter, IconImage, IconLink, IconList, IconPalette, IconTable, IconTextColor, IconX } from '../ui/Icons';
+import { CRAYON_ARTWORK, HIGHLIGHTER_ARTWORK, loadToolCursor } from '../../editor/highlighterTool';
+import { EXPORT_FORMATS, runExport } from '../../export';
 import type { Notecard, Notebook, Task, Reminder } from '../../types';
 import type { CreateReminderRequest } from '../../api/reminders';
 
@@ -59,8 +52,6 @@ function useDebouncedCallback<T extends (...args: Parameters<T>) => void>(
   );
 }
 
-const lowlight = createLowlight(common);
-
 interface Props {
   notecard: Notecard;
   notebook: Notebook;
@@ -74,6 +65,49 @@ interface Props {
   onDeleteReminder: (id: number) => void;
   onDeleteNotecard: (id: string) => void;
   onNavigateToTask?: (taskId: string) => void;
+}
+
+const TOOLBAR_WRAP_STORAGE_KEY = 'notecardToolbarWrap';
+
+// Reads the saved wrap choice; defaults to one scrolling line when nothing is saved or storage is blocked
+function readToolbarWrapPreference(): boolean {
+  try {
+    return localStorage.getItem(TOOLBAR_WRAP_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+interface ToolbarWrapToggleProps {
+  wrapped: boolean;
+  onToggle: () => void;
+}
+
+// Switches the toolbar between one scrolling line and wrapped multi-line
+function ToolbarWrapToggle({ wrapped, onToggle }: ToolbarWrapToggleProps) {
+  const label = wrapped ? 'Keep toolbar on one line' : 'Wrap toolbar onto multiple lines';
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      title={label}
+      aria-label={label}
+      aria-pressed={wrapped}
+      style={{
+        padding: '4px 8px',
+        fontFamily: FONTS.ui,
+        fontSize: 12,
+        color: wrapped ? C.ink : C.inkSoft,
+        border: wrapped ? `1px solid ${C.pencilLight}` : '1px solid transparent',
+        background: wrapped ? C.yellowSoft : 'transparent',
+        borderRadius: 4,
+        cursor: 'pointer',
+        whiteSpace: 'nowrap',
+      }}
+    >
+      wrap
+    </button>
+  );
 }
 
 interface ToolbarButtonProps {
@@ -96,7 +130,7 @@ function ToolbarButton({ onClick, isActive, disabled, title, children }: Toolbar
         fontSize: 12,
         fontWeight: isActive ? 600 : 400,
         color: isActive ? C.ink : C.inkSoft,
-        border: isActive ? `1.5px solid ${C.ink}` : '1.5px solid transparent',
+        border: isActive ? `1px solid ${C.pencilLight}` : '1px solid transparent',
         background: isActive ? C.yellowSoft : 'transparent',
         borderRadius: 4,
         cursor: disabled ? 'not-allowed' : 'pointer',
@@ -115,10 +149,13 @@ interface ColorPickerProps {
   onSelect: (color: string | null) => void;
   icon: React.ReactNode;
   title: string;
+  /** When true, adds a palette tile that opens the in-app colour panel for any colour. */
+  allowCustom?: boolean;
 }
 
-function ColorPickerDropdown({ colors, currentColor, onSelect, icon, title }: ColorPickerProps) {
+function ColorPickerDropdown({ colors, currentColor, onSelect, icon, title, allowCustom = false }: ColorPickerProps) {
   const [open, setOpen] = useState(false);
+  const [showPalette, setShowPalette] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -130,6 +167,14 @@ function ColorPickerDropdown({ colors, currentColor, onSelect, icon, title }: Co
     if (open) document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [open]);
+
+  // Reopening the dropdown should start with the swatches, not the expanded palette
+  useEffect(() => {
+    if (!open) setShowPalette(false);
+  }, [open]);
+
+  const closeDropdown = useCallback(() => setOpen(false), []);
+  const panelStyle = useFixedPanel(dropdownRef, open, closeDropdown);
 
   return (
     <div ref={dropdownRef} style={{ position: 'relative' }}>
@@ -156,10 +201,7 @@ function ColorPickerDropdown({ colors, currentColor, onSelect, icon, title }: Co
       {open && (
         <div
           style={{
-            position: 'absolute',
-            top: '100%',
-            left: 0,
-            marginTop: 4,
+            ...panelStyle,
             background: C.paper,
             border: `1.5px solid ${C.pencilLight}`,
             borderRadius: 6,
@@ -167,7 +209,7 @@ function ColorPickerDropdown({ colors, currentColor, onSelect, icon, title }: Co
             display: 'flex',
             gap: 4,
             flexWrap: 'wrap',
-            width: 140,
+            width: allowCustom ? 196 : 140,
             zIndex: 100,
             boxShadow: SHADOWS.dropdown,
           }}
@@ -196,6 +238,43 @@ function ColorPickerDropdown({ colors, currentColor, onSelect, icon, title }: Co
               {!c.value && '✕'}
             </button>
           ))}
+
+          {allowCustom && (
+            <button
+              type="button"
+              title="Pick any colour"
+              aria-label="Pick any colour"
+              aria-expanded={showPalette}
+              onClick={() => setShowPalette((value) => !value)}
+              style={{
+                width: 24,
+                height: 24,
+                padding: 0,
+                borderRadius: 4,
+                border: showPalette ? `2px solid ${C.ink}` : `1.5px solid ${C.pencilLight}`,
+                background: C.paper,
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <IconPalette size={16} />
+            </button>
+          )}
+
+          {allowCustom && showPalette && (
+            // Full-width row so the panel wraps below the swatches instead of squeezing beside them
+            <div style={{ width: '100%', paddingTop: 6, borderTop: `1.5px dashed ${C.pencilLight}`, marginTop: 2 }}>
+              <ColorPalette
+                value={currentColor}
+                colors={CUSTOM_COLOR_PALETTE}
+                columns={CUSTOM_COLOR_COLUMNS}
+                // Applies the colour and keeps the panel open, so several colours can be tried in a row
+                onPick={(hex) => onSelect(hex)}
+              />
+            </div>
+          )}
         </div>
       )}
     </div>
@@ -223,6 +302,12 @@ function TableDropdown({ editor }: TableDropdownProps) {
     if (open) document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [open]);
+
+  const closeDropdown = useCallback(() => {
+    setOpen(false);
+    setShowCustomSize(false);
+  }, []);
+  const panelStyle = useFixedPanel(dropdownRef, open, closeDropdown);
 
   if (!editor) return null;
 
@@ -341,7 +426,7 @@ function TableDropdown({ editor }: TableDropdownProps) {
           fontFamily: FONTS.ui,
           fontSize: 12,
           color: isInTable ? C.ink : C.inkSoft,
-          border: isInTable ? `1.5px solid ${C.ink}` : '1.5px solid transparent',
+          border: isInTable ? `1px solid ${C.pencilLight}` : '1px solid transparent',
           background: isInTable ? C.yellowSoft : 'transparent',
           borderRadius: 4,
           cursor: 'pointer',
@@ -350,17 +435,13 @@ function TableDropdown({ editor }: TableDropdownProps) {
           gap: 4,
         }}
       >
-        <span style={{ fontWeight: 600 }}>⊞</span>
-        table
+        <IconTable size={20} />
         <span style={{ fontSize: 8 }}>▼</span>
       </button>
       {open && (
         <div
           style={{
-            position: 'absolute',
-            top: '100%',
-            left: 0,
-            marginTop: 4,
+            ...panelStyle,
             background: C.paper,
             border: `1.5px solid ${C.pencilLight}`,
             borderRadius: 6,
@@ -1041,7 +1122,23 @@ export function NotecardEditor({
   const [showReminderModal, setShowReminderModal] = useState(false);
   const [showLinkModal, setShowLinkModal] = useState(false);
   const [showDateModal, setShowDateModal] = useState(false);
+  const [toolbarWrap, setToolbarWrap] = useState(readToolbarWrapPreference);
+
+  // Remember the wrap choice per viewer; it's a display convenience, not data
+  useEffect(() => {
+    try {
+      localStorage.setItem(TOOLBAR_WRAP_STORAGE_KEY, toolbarWrap ? '1' : '0');
+    } catch {
+      // Storage can be blocked (private window); the toggle still works for this session
+    }
+  }, [toolbarWrap]);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [highlighterOn, setHighlighterOn] = useState(false);
+  const [crayonOn, setCrayonOn] = useState(false);
+  // null = no colour picked yet, or "None" picked: the crayon tool stays hidden until a text colour is chosen
+  const [textBrush, setTextBrush] = useState<string | null>(null);
+  // null = no colour picked yet, or "None" picked: the highlighter tool stays hidden until a highlight colour is chosen
+  const [brushColor, setBrushColor] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
 
@@ -1059,6 +1156,10 @@ export function NotecardEditor({
     notecard.attachedTaskIds?.includes(t.id) || t.notecardIds?.includes(notecard.id)
   );
 
+  // A card is read-only when it is locked itself or its notebook is locked
+  const notebookIsLocked = Boolean(notecard.notebookLocked || notebook.locked);
+  const cardIsLocked = Boolean(notecard.locked) || notebookIsLocked;
+
   // Get reminders for this notecard
   const notecardReminders = reminders.filter((r) => r.entityType === 'notecard' && r.entityId === notecard.id);
 
@@ -1069,54 +1170,8 @@ export function NotecardEditor({
 
   // Initialize TipTap editor
   const editor = useEditor({
-    extensions: [
-      StarterKit.configure({
-        codeBlock: false, // We use CodeBlockLowlight instead
-        heading: {
-          levels: [1, 2],
-        },
-      }),
-      Underline,
-      TextStyle,
-      Color,
-      Highlight.configure({
-        multicolor: true,
-      }),
-      TaskList,
-      TaskItem.configure({
-        nested: true,
-      }),
-      CodeBlockLowlight.configure({
-        lowlight,
-      }),
-      Placeholder.configure({
-        placeholder: 'Start writing...',
-      }),
-      Image.configure({
-        inline: true,
-        allowBase64: true,
-      }),
-      Link.extend({
-        inclusive: false, // Don't extend link when typing at the end
-      }).configure({
-        openOnClick: true,
-        autolink: true,
-        defaultProtocol: 'https',
-        HTMLAttributes: {
-          target: '_blank',
-          rel: 'noopener noreferrer',
-        },
-      }),
-      Table.configure({
-        resizable: true,
-        HTMLAttributes: {
-          class: 'notecard-table',
-        },
-      }),
-      TableRow,
-      TableHeader,
-      TableCell,
-    ],
+    // Shared with the export framework so exported HTML matches what the editor renders
+    extensions: notecardExtensions,
     content: (() => {
       try {
         return notecard.body ? JSON.parse(notecard.body) : { type: 'doc', content: [{ type: 'paragraph' }] };
@@ -1285,6 +1340,101 @@ export function NotecardEditor({
     onBack();
   }, [notecard.id, onDeleteNotecard, onBack]);
 
+  // The editor does not re-render on selection change (shouldRerenderOnTransaction is off, to keep typing fast).
+  // This subscribes to just the two colour values, so the colour controls update when the cursor moves or a colour is applied.
+  const activeColors = useEditorState({
+    editor,
+    selector: ({ editor: current }) => ({
+      textColor: (current?.getAttributes('textStyle').color as string | undefined) ?? null,
+      highlightColor: (current?.getAttributes('highlight').color as string | undefined) ?? null,
+    }),
+  });
+
+  // Locked cards are read-only: no typing, formatting or content changes reach the editor
+  useEffect(() => {
+    editor?.setEditable(!cardIsLocked);
+  }, [editor, cardIsLocked]);
+
+  // Tab moves keyboard focus between the toolbar buttons, so the editor must not claim it for
+  // indenting lists or moving between table cells. Stopping the event before it reaches the
+  // editor (without preventDefault) leaves the browser free to move focus as usual.
+  useEffect(() => {
+    if (!editor) return;
+    const handleTabKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Tab') return;
+      if (!editor.view.dom.contains(event.target as Node)) return;
+      event.stopPropagation();
+    };
+    document.addEventListener('keydown', handleTabKey, true);
+    return () => document.removeEventListener('keydown', handleTabKey, true);
+  }, [editor]);
+
+  // Highlighter tool: while on, each drag-selection is highlighted as soon as the pointer is released.
+  // The brush keeps its own colour so the cursor's stroke colour does not change when the cursor moves over other highlights.
+  useEffect(() => {
+    if (!editor) return;
+    const surface = editor.view.dom as HTMLElement;
+    if (!highlighterOn || !brushColor) return;
+
+    // Rebuilt on every brush change, so the cursor always shows the colour that will be applied.
+    // Until the recoloured image is ready the text cursor shows, so the pointer never disappears.
+    let active = true;
+    loadToolCursor(HIGHLIGHTER_ARTWORK, brushColor).then((cursor) => {
+      if (active) surface.style.cursor = cursor;
+    });
+    const handlePointerUp = () => {
+      const { empty, to } = editor.state.selection;
+      if (empty) return;
+      // Collapse to the end of the stroke so the next drag starts fresh, like lifting the pen
+      editor.chain().setHighlight({ color: brushColor }).setTextSelection(to).run();
+    };
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setHighlighterOn(false);
+    };
+    surface.addEventListener('mouseup', handlePointerUp);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      active = false;
+      surface.removeEventListener('mouseup', handlePointerUp);
+      document.removeEventListener('keydown', handleEscape);
+      surface.style.cursor = '';
+    };
+  }, [editor, highlighterOn, brushColor]);
+
+  // Crayon tool: while on, each drag-selection takes the chosen text colour when the pointer is released.
+  useEffect(() => {
+    if (!editor) return;
+    const surface = editor.view.dom as HTMLElement;
+    if (!crayonOn || !textBrush) return;
+
+    let active = true;
+    loadToolCursor(CRAYON_ARTWORK, textBrush).then((cursor) => {
+      if (active) surface.style.cursor = cursor;
+    });
+    const handlePointerUp = () => {
+      const { empty, to } = editor.state.selection;
+      if (empty) return;
+      editor.chain().setColor(textBrush).setTextSelection(to).run();
+    };
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setCrayonOn(false);
+    };
+    surface.addEventListener('mouseup', handlePointerUp);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      active = false;
+      surface.removeEventListener('mouseup', handlePointerUp);
+      document.removeEventListener('keydown', handleEscape);
+      surface.style.cursor = '';
+    };
+  }, [editor, crayonOn, textBrush]);
+
+  // Export reads the live editor state, not the saved body, so the last unsaved keystrokes are included
+  const handleExport = useCallback((formatId: string) => {
+    if (!editor) return;
+    runExport(formatId, { title, doc: editor.getJSON() });
+  }, [editor, title]);
+
   if (!editor) return null;
 
   return (
@@ -1319,16 +1469,7 @@ export function NotecardEditor({
       >
         {/* notebook title */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
-          <span
-            style={{
-              width: 10,
-              height: 14,
-              background: `var(--color-${notebook.color})`,
-              border: `1.4px solid ${C.ink}`,
-              borderRadius: '1px 3px 3px 1px',
-              flexShrink: 0,
-            }}
-          />
+          <NotebookIcon notebookId={notebook.id} color={notebook.color} size={16} />
           <span style={{ fontFamily: FONTS.caveat, fontSize: 18, fontWeight: 700, color: C.ink }}>
             {notebook.name}
           </span>
@@ -1376,47 +1517,46 @@ export function NotecardEditor({
 
       {/* right: editor */}
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 12, overflowY: 'auto', minHeight: 0 }}>
-        {/* toolbar */}
+        {/* toolbar: items scroll sideways on one line by default; "wrap" lets them flow onto more lines.
+            Pinned controls (wrap toggle, overflow, export) stay put on the right either way. */}
         <div
+          name="notecard-toolbar"
           style={{
             display: 'flex',
             gap: 4,
             alignItems: 'center',
-            flexWrap: 'wrap',
+            // Same page colour the editor sits on, so the toolbar reads as part of the page
+            background: C.paper,
             paddingBottom: 10,
             borderBottom: `1.5px dashed ${C.pencilLight}`,
             flexShrink: 0,
           }}
         >
-          <ToolbarButton
-            onClick={() => editor.chain().focus().toggleBold().run()}
-            isActive={editor.isActive('bold')}
-            title="Bold"
+          <div
+            name="notecard-toolbar-items"
+            className="notecard-toolbar-items"
+            style={{
+              flex: 1,
+              minWidth: 0,
+              display: 'flex',
+              gap: 4,
+              alignItems: 'center',
+              flexWrap: toolbarWrap ? 'wrap' : 'nowrap',
+              overflowX: toolbarWrap ? 'visible' : 'auto',
+              pointerEvents: cardIsLocked ? 'none' : undefined,
+              opacity: cardIsLocked ? 0.5 : 1,
+            }}
           >
-            <span style={{ fontWeight: 700, fontStyle: 'normal' }}>B</span>
-          </ToolbarButton>
-          <ToolbarButton
-            onClick={() => editor.chain().focus().toggleItalic().run()}
-            isActive={editor.isActive('italic')}
-            title="Italic"
-          >
-            <span style={{ fontStyle: 'italic', fontWeight: 400 }}>I</span>
-          </ToolbarButton>
-          <ToolbarButton
-            onClick={() => editor.chain().focus().toggleUnderline().run()}
-            isActive={editor.isActive('underline')}
-            title="Underline"
-          >
-            U
-          </ToolbarButton>
-
-          <div style={{ width: 1, height: 20, background: C.pencilLight, margin: '0 6px' }} />
+          {/* Bold / italic / underline are intentionally not buttons here: users know Cmd+B / Cmd+I / Cmd+U */}
 
           {/* Text Color */}
           <ColorPickerDropdown
             colors={TEXT_COLOR_OPTIONS}
-            currentColor={editor.getAttributes('textStyle').color || null}
+            currentColor={activeColors?.textColor || null}
             onSelect={(color) => {
+              // Picking a text colour also sets the crayon's colour; "None" hides the crayon tool
+              setTextBrush(color);
+              if (!color) setCrayonOn(false);
               const currentColor = editor.getAttributes('textStyle').color;
               const hasSelection = !editor.state.selection.empty;
 
@@ -1441,18 +1581,40 @@ export function NotecardEditor({
             }}
             icon={
               <span style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-                <span style={{ fontWeight: 600, color: editor.getAttributes('textStyle').color || C.inkSoft }}>A</span>
-                <span style={{ width: 12, height: 3, background: editor.getAttributes('textStyle').color || C.inkSoft, borderRadius: 1 }} />
+                <span style={{ fontWeight: 600, color: activeColors?.textColor || C.inkSoft }}>A</span>
+                <span style={{ width: 12, height: 3, background: activeColors?.textColor || C.inkSoft, borderRadius: 1 }} />
               </span>
             }
             title="Text Color (click to set, type to apply)"
+            allowCustom
           />
+
+          {/* Crayon: sits right of the A dropdown; fills existing text with the text colour */}
+          {textBrush && (
+            <ToolbarButton
+              onClick={() => {
+                // Only one marker tool is active at a time
+                if (!crayonOn) setHighlighterOn(false);
+                setCrayonOn(!crayonOn);
+              }}
+              isActive={crayonOn}
+              title={crayonOn ? 'Crayon on: drag over text to colour it (press Esc to turn off)' : 'Crayon: drag over text to colour it'}
+            >
+              <IconTextColor size={16} color={textBrush} />
+            </ToolbarButton>
+          )}
+
+          {/* No margin: the toolbar's gap alone spaces dividers the same as buttons */}
+          <div style={{ width: 1, height: 20, background: C.pencilLight }} />
 
           {/* Highlight */}
           <ColorPickerDropdown
             colors={HIGHLIGHT_COLOR_OPTIONS}
-            currentColor={editor.getAttributes('highlight').color || null}
+            currentColor={activeColors?.highlightColor || null}
             onSelect={(color) => {
+              // Picking a highlight colour also sets the highlighter's brush colour; "None" hides the tool
+              setBrushColor(color);
+              if (!color) setHighlighterOn(false);
               const currentHighlight = editor.getAttributes('highlight').color;
               const hasSelection = !editor.state.selection.empty;
 
@@ -1479,7 +1641,7 @@ export function NotecardEditor({
               <span
                 style={{
                   padding: '1px 4px',
-                  background: editor.getAttributes('highlight').color || HIGHLIGHT_COLORS[0].value,
+                  background: activeColors?.highlightColor || HIGHLIGHT_COLORS[0].value,
                   borderRadius: 2,
                   fontWeight: 600,
                   fontSize: 11,
@@ -1489,9 +1651,25 @@ export function NotecardEditor({
               </span>
             }
             title="Highlight (click to set, type to apply)"
+            allowCustom
           />
 
-          <div style={{ width: 1, height: 20, background: C.pencilLight, margin: '0 6px' }} />
+          {brushColor && (
+            <ToolbarButton
+              onClick={() => {
+                // Only one marker tool is active at a time
+                if (!highlighterOn) setCrayonOn(false);
+                setHighlighterOn(!highlighterOn);
+              }}
+              isActive={highlighterOn}
+              title={highlighterOn ? 'Highlighter on (press Esc to turn off)' : 'Highlighter: drag over text to highlight it'}
+            >
+              <IconHighlighter size={16} color={brushColor} />
+            </ToolbarButton>
+          )}
+
+          {/* No margin: the toolbar's gap alone spaces dividers the same as buttons */}
+          <div style={{ width: 1, height: 20, background: C.pencilLight }} />
 
           <ToolbarButton
             onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}
@@ -1508,74 +1686,110 @@ export function NotecardEditor({
             H2
           </ToolbarButton>
 
-          <div style={{ width: 1, height: 20, background: C.pencilLight, margin: '0 6px' }} />
+          {/* No margin: the toolbar's gap alone spaces dividers the same as buttons */}
+          <div style={{ width: 1, height: 20, background: C.pencilLight }} />
 
           <ToolbarButton
             onClick={() => editor.chain().focus().toggleBulletList().run()}
             isActive={editor.isActive('bulletList')}
             title="Bullet List"
           >
-            • list
+            <IconList size={20} />
           </ToolbarButton>
           <ToolbarButton
             onClick={() => editor.chain().focus().toggleTaskList().run()}
             isActive={editor.isActive('taskList')}
             title="Checklist"
           >
-            ☑ todo
+            <IconChecklist size={22} />
           </ToolbarButton>
           <ToolbarButton
             onClick={() => editor.chain().focus().toggleCodeBlock().run()}
             isActive={editor.isActive('codeBlock')}
             title="Code Block"
           >
-            {'{ } code'}
+            <IconCode size={20} />
           </ToolbarButton>
           <TableDropdown editor={editor} />
 
-          <div style={{ width: 1, height: 20, background: C.pencilLight, margin: '0 6px' }} />
+          {/* No margin: the toolbar's gap alone spaces dividers the same as buttons */}
+          <div style={{ width: 1, height: 20, background: C.pencilLight }} />
 
           <ToolbarButton onClick={() => setShowDateModal(true)} title="Insert Date">
-            <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-              <IconCalendar size={12} color={C.inkSoft} />
-              date
-            </span>
+            <IconDate size={20} />
           </ToolbarButton>
           <ToolbarButton onClick={() => setShowReminderModal(true)} title="Set Reminder">
-            <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-              <IconBell size={12} color={C.inkSoft} />
-              remind
-            </span>
+            <IconReminder size={20} />
           </ToolbarButton>
           <ToolbarButton onClick={() => fileInputRef.current?.click()} title="Attach File">
-            <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-              <IconClip size={12} color={C.inkSoft} />
-              file
-            </span>
+            <IconFile size={20} />
           </ToolbarButton>
           <ToolbarButton
             onClick={() => setShowLinkModal(true)}
             isActive={editor.isActive('link')}
             title="Insert Link"
           >
-            🔗 link
+            <IconLink size={20} />
           </ToolbarButton>
           <ToolbarButton onClick={() => imageInputRef.current?.click()} title="Insert Image">
-            🖼 img
+            <IconImage size={20} />
           </ToolbarButton>
 
-          <div style={{ flex: 1 }} />
+          </div>
 
-          {attachedTasks.length > 0 && (
-            <span style={{ fontSize: 10, color: C.teal, fontFamily: FONTS.kalam }}>
-              attached to {attachedTasks.length} task{attachedTasks.length > 1 ? 's' : ''}
-            </span>
-          )}
+          <LockButton
+            locked={Boolean(notecard.locked)}
+            disabled={notebookIsLocked}
+            title={
+              notebookIsLocked
+                ? 'Locked by its notebook'
+                : notecard.locked ? 'Unlock card' : 'Lock card'
+            }
+            onToggle={() => onUpdate({ locked: !notecard.locked })}
+          />
+
+          <ToolbarWrapToggle
+            wrapped={toolbarWrap}
+            onToggle={() => setToolbarWrap((value) => !value)}
+          />
+
+          {/* Overflow holds the text-style marks; the shortcuts (Cmd+B/I/U) are the main way to use them */}
+          <OverflowMenu
+            title="More text styles"
+            items={[
+              {
+                id: 'bold',
+                label: <span style={{ fontWeight: 700 }}>Bold (Cmd+B)</span>,
+                onSelect: () => editor.chain().focus().toggleBold().run(),
+                isActive: editor.isActive('bold'),
+              },
+              {
+                id: 'italic',
+                label: <span style={{ fontStyle: 'italic' }}>Italic (Cmd+I)</span>,
+                onSelect: () => editor.chain().focus().toggleItalic().run(),
+                isActive: editor.isActive('italic'),
+              },
+              {
+                id: 'underline',
+                label: <span style={{ textDecoration: 'underline' }}>Underline (Cmd+U)</span>,
+                onSelect: () => editor.chain().focus().toggleUnderline().run(),
+                isActive: editor.isActive('underline'),
+              },
+            ]}
+          />
+
+          {/* Export sits at the far right, after the spacer, so it stays out of the formatting group */}
+          <ExportMenu
+            title="Export card"
+            options={EXPORT_FORMATS.map(({ id, label }) => ({ id, label }))}
+            onSelect={handleExport}
+          />
         </div>
 
         {/* title */}
         <input
           value={title}
+          disabled={cardIsLocked}
           onChange={(e) => handleTitleChange(e.target.value)}
           style={{
             fontFamily: FONTS.caveat,
@@ -1602,6 +1816,11 @@ export function NotecardEditor({
             </span>
           )}
           <span>{notebook.name}</span>
+          {attachedTasks.length > 0 && (
+            <span style={{ color: C.teal }}>
+              attached to {attachedTasks.length} task{attachedTasks.length > 1 ? 's' : ''}
+            </span>
+          )}
         </div>
 
         {/* content area */}
@@ -1752,7 +1971,11 @@ export function NotecardEditor({
 
           {/* Delete section */}
           <div style={{ marginTop: 24, paddingTop: 16, borderTop: `1.5px dashed ${C.pencilLight}` }}>
-            {!showDeleteConfirm ? (
+            {cardIsLocked ? (
+              <span style={{ fontFamily: FONTS.kalam, fontSize: 11, color: C.pencil }}>
+                Unlock this card to delete it.
+              </span>
+            ) : !showDeleteConfirm ? (
               <button
                 onClick={() => setShowDeleteConfirm(true)}
                 style={{
@@ -1972,12 +2195,22 @@ export function NotecardEditor({
           text-decoration-color: var(--color-coral);
         }
         /* Table styles */
+        /* Scroll wrapper: wide tables scroll horizontally instead of squeezing columns */
+        .ProseMirror .tableWrapper {
+          overflow-x: auto;
+          overflow-y: hidden;
+          max-width: 100%;
+          margin: 1em 0;
+          -webkit-overflow-scrolling: touch;
+        }
         .ProseMirror table {
           border-collapse: collapse;
-          margin: 1em 0;
-          overflow: hidden;
-          table-layout: fixed;
-          width: 100%;
+          margin: 0;
+          /* Auto layout: each column sizes to its content (header names included) */
+          table-layout: auto;
+          /* Grow to fit the widest content so long values extend sideways (scrolled by the wrapper) */
+          width: max-content;
+          min-width: 100%;
           border: 1.5px solid var(--color-pencilLight);
           border-radius: 4px;
         }
@@ -1990,9 +2223,18 @@ export function NotecardEditor({
           position: relative;
           vertical-align: top;
         }
+        /* Cell text stays on one line so long values extend the column horizontally */
+        .ProseMirror td p {
+          white-space: nowrap;
+        }
+        .ProseMirror td {
+          white-space: nowrap;
+        }
         .ProseMirror th {
           background-color: var(--color-paperDark);
           font-weight: 600;
+          /* Single line: the column is as wide as its header name, and values widen it further */
+          white-space: nowrap;
           text-align: left;
           font-family: var(--font-ui);
           font-size: calc(12px * var(--font-scale, 1));
@@ -2035,6 +2277,13 @@ export function NotecardEditor({
         }
         .ProseMirror tr:hover th {
           background-color: var(--color-pencilLight);
+        }
+        /* Toolbar strip scrolls sideways but shows no scrollbar; it still scrolls by trackpad, touch and shift+wheel */
+        .notecard-toolbar-items {
+          scrollbar-width: none;
+        }
+        .notecard-toolbar-items::-webkit-scrollbar {
+          display: none;
         }
       `}</style>
     </div>

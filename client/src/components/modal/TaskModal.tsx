@@ -2,15 +2,20 @@ import { useState, useRef, useEffect } from 'react';
 import { C, FONTS, STATUS_META, SHADOWS, OVERLAYS } from '../../theme';
 import type { StatusKey } from '../../theme';
 import { SketchBox, SketchPill, SketchButton } from '../ui/SketchBox';
-import { IconCalendar, IconClip, IconX, IconTrash, SketchCheck } from '../ui/Icons';
+import { IconClip, IconX, IconTrash, IconBell, SketchCheck } from '../ui/Icons';
+import { DatePicker } from '../ui/DatePicker';
 import { LinkifiedText } from '../ui/LinkifiedText';
-import type { Task, Notecard } from '../../types';
+import { ReminderModal } from './ReminderModal';
+import type { Task, Notecard, Reminder, Topic, Project, TaskPatch } from '../../types';
 import type { Status } from '../../types';
 import { getDueDateLabel, isDueTodayOrOverdue } from '../../utils/dateUtils';
 
 interface Props {
   task: Task;
   notecards: Notecard[];
+  reminders: Reminder[];
+  topics?: Topic[];
+  projects?: Project[];
   onClose: () => void;
   onOpenCardPicker: () => void;
   onDetachCard: (notecardId: string) => void;
@@ -18,13 +23,18 @@ interface Props {
   onToggleSubtask: (subtaskId: string) => void;
   onMoveTask: (status: Status) => void;
   onAddSubtask: (text: string) => void;
-  onUpdateTask?: (patch: Partial<Task>) => void;
+  onUpdateTask?: (patch: TaskPatch) => void;
   onDeleteTask?: () => void;
+  onAddReminder?: (data: { label: string; dueAt: number; repeatRule?: string }) => void;
+  onDeleteReminder?: (id: number) => void;
 }
 
 export function TaskModal({
   task,
   notecards,
+  reminders,
+  topics = [],
+  projects = [],
   onClose,
   onOpenCardPicker,
   onDetachCard,
@@ -34,14 +44,16 @@ export function TaskModal({
   onAddSubtask,
   onUpdateTask,
   onDeleteTask,
+  onAddReminder,
+  onDeleteReminder,
 }: Props) {
   const [newSubtask, setNewSubtask] = useState('');
+  const [reminderModalOpen, setReminderModalOpen] = useState(false);
   const [editingTitle, setEditingTitle] = useState(false);
   const [editingDescription, setEditingDescription] = useState(false);
   const [title, setTitle] = useState(task.title);
   const [description, setDescription] = useState(task.description || '');
   const titleInputRef = useRef<HTMLInputElement>(null);
-  const dateInputRef = useRef<HTMLInputElement>(null);
   const descriptionRef = useRef<HTMLTextAreaElement>(null);
 
   const attachedCards = notecards.filter((nc) => task.notecardIds.includes(nc.id));
@@ -98,19 +110,46 @@ export function TaskModal({
     setEditingDescription(false);
   };
 
-  const handleDateChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const val = e.target.value;
-    if (val) {
-      // Store in YYYY-MM-DD format (the native date input already provides this)
-      onUpdateTask?.({ dueDate: val });
+  // Dates are stored as YYYY-MM-DD. Clearing sends a flag, since an undefined field is omitted from the request.
+  const handleDueDateChange = (dateStr: string | undefined) => {
+    if (dateStr) {
+      onUpdateTask?.({ dueDate: dateStr });
     } else {
-      onUpdateTask?.({ dueDate: undefined });
+      onUpdateTask?.({ clearDueDate: true });
     }
   };
+
+  // A project belongs to one topic, so changing topic always drops the old project.
+  const handleTopicChange = (value: string) => {
+    if (value) {
+      onUpdateTask?.({ topicId: value, clearProjectId: true });
+    } else {
+      onUpdateTask?.({ clearTopicId: true, clearProjectId: true });
+    }
+  };
+
+  const handleProjectChange = (value: string) => {
+    if (value) {
+      onUpdateTask?.({ projectId: value });
+    } else {
+      onUpdateTask?.({ clearProjectId: true });
+    }
+  };
+
+  // Keep the currently linked project selectable even if it has been archived.
+  const topicProjects = projects.filter(
+    (p) => p.topicId === task.topicId && (p.status === 'active' || p.id === task.projectId)
+  );
 
   // Calculate display label dynamically
   const dueDateLabel = getDueDateLabel(task.dueDate);
   const isDueUrgent = isDueTodayOrOverdue(task.dueDate);
+
+  // Get active reminders for this task
+  const taskReminders = reminders.filter(
+    (r) => r.entityType === 'task' && r.entityId === task.id && !r.fired
+  );
+  const hasReminders = taskReminders.length > 0;
 
   return (
     <div
@@ -222,32 +261,72 @@ export function TaskModal({
             </h2>
           )}
 
-          {/* meta row */}
-          <div style={{ display: 'flex', gap: 16, fontSize: 11, color: C.inkSoft, flexWrap: 'wrap', flexShrink: 0, fontFamily: FONTS.kalam }}>
-            <span
-              style={{ display: 'flex', alignItems: 'center', gap: 4, cursor: 'pointer', position: 'relative' }}
-              onClick={() => dateInputRef.current?.showPicker()}
-              title="Click to change date"
+          {/* meta: two columns - task details on the left, topic/project on the right */}
+          <div name="task-meta" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, flexShrink: 0 }}>
+          <div style={{ display: 'flex', gap: 16, fontSize: 11, color: C.inkSoft, flexWrap: 'wrap', fontFamily: FONTS.kalam, alignContent: 'flex-start' }}>
+            <DatePicker
+              value={task.dueDate}
+              onChange={handleDueDateChange}
+              label={dueDateLabel ? `due ${dueDateLabel}` : 'set due date'}
+              accent={isDueUrgent ? C.coral : C.inkSoft}
+            />
+            {/* Reminder button - more visible */}
+            <button
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 6,
+                cursor: 'pointer',
+                padding: '4px 12px',
+                borderRadius: 14,
+                background: hasReminders ? C.yellowSoft : C.coralSoft,
+                border: `1.5px solid ${hasReminders ? C.yellow : C.coral}`,
+                transition: 'all 0.15s ease',
+                fontFamily: FONTS.kalam,
+                fontSize: 11,
+              }}
+              onClick={() => setReminderModalOpen(true)}
+              title="Set reminder"
             >
-              <IconCalendar size={11} color={isDueUrgent ? C.coral : C.pencil} />
-              <span style={{ color: isDueUrgent ? C.coral : C.inkSoft }}>
-                {dueDateLabel ? `due ${dueDateLabel}` : 'set due date'}
+              <IconBell size={13} color={hasReminders ? C.yellow : C.coral} />
+              <span style={{ color: C.ink, fontWeight: 500 }}>
+                {hasReminders ? `${taskReminders.length} reminder${taskReminders.length > 1 ? 's' : ''}` : '⏰ Set Reminder'}
               </span>
-              <input
-                ref={dateInputRef}
-                type="date"
-                onChange={handleDateChange}
-                style={{
-                  position: 'absolute',
-                  opacity: 0,
-                  width: 0,
-                  height: 0,
-                  pointerEvents: 'none',
-                }}
-              />
-            </span>
+            </button>
             {task.subtasks.length > 0 && <span>↳ {task.subtasks.length} subtasks</span>}
             {task.priority && <span>priority: {task.priority}</span>}
+          </div>
+
+          {/* topic & project selectors */}
+          <div name="task-topic-project" style={{ display: 'flex', flexDirection: 'column', gap: 8, fontFamily: FONTS.kalam, fontSize: '0.75rem', color: C.inkSoft, borderLeft: `1.5px dashed ${C.pencilLight}`, paddingLeft: 16 }}>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <span>Topic</span>
+              <select
+                value={task.topicId ?? ''}
+                onChange={(e) => handleTopicChange(e.target.value)}
+                style={{ fontFamily: FONTS.kalam, fontSize: '0.75rem', color: C.ink, background: 'transparent', border: `1px solid ${C.pencilLight}`, borderRadius: 6, padding: '2px 6px' }}
+              >
+                <option value="">No topic</option>
+                {topics.map((t) => (
+                  <option key={t.id} value={t.id}>{t.name}</option>
+                ))}
+              </select>
+            </label>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <span>Project</span>
+              <select
+                value={task.projectId ?? ''}
+                onChange={(e) => handleProjectChange(e.target.value)}
+                disabled={!task.topicId}
+                style={{ fontFamily: FONTS.kalam, fontSize: '0.75rem', color: C.ink, background: 'transparent', border: `1px solid ${C.pencilLight}`, borderRadius: 6, padding: '2px 6px', opacity: task.topicId ? 1 : 0.5 }}
+              >
+                <option value="">No project</option>
+                {topicProjects.map((p) => (
+                  <option key={p.id} value={p.id}>{p.name}</option>
+                ))}
+              </select>
+            </label>
+          </div>
           </div>
 
           {/* status changer */}
@@ -496,6 +575,17 @@ export function TaskModal({
           </div>
         </div>
       </div>
+
+      {/* Reminder Modal */}
+      {reminderModalOpen && onAddReminder && onDeleteReminder && (
+        <ReminderModal
+          task={task}
+          reminders={reminders}
+          onAddReminder={onAddReminder}
+          onDeleteReminder={onDeleteReminder}
+          onClose={() => setReminderModalOpen(false)}
+        />
+      )}
     </div>
   );
 }

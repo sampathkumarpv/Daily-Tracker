@@ -14,6 +14,8 @@ export interface ApiNotecard {
   checkItems: Array<{ id: string; text: string; done: boolean }>;
   attachments: string[];
   date: string;
+  locked: boolean;
+  notebookLocked: boolean;
 }
 
 function toNotecard(n: ApiNotecard): Notecard {
@@ -40,6 +42,8 @@ function toNotecard(n: ApiNotecard): Notecard {
     checkItems: n.checkItems,
     attachments: n.attachments,
     date: n.date,
+    locked: n.locked,
+    notebookLocked: n.notebookLocked,
   };
 }
 
@@ -64,6 +68,7 @@ export const notecardsApi = {
     reminder: data.reminder,
     tint: data.tint,
     checkItems: data.checkItems,
+    locked: data.locked,
   }).then(r => toNotecard(r.data)),
   toggleCheckItem: (notecardId: string, itemId: string) =>
     api.patch<ApiNotecard>(`/notecards/${notecardId}/check-items/${itemId}/toggle`).then(r => toNotecard(r.data)),

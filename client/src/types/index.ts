@@ -49,6 +49,8 @@ export interface Notecard {
   codeBlock?: string;
   reminder?: string;
   attachments: string[];
+  locked?: boolean;          // this card's own lock
+  notebookLocked?: boolean;  // its notebook is locked, which locks every card in it
   tint: string;
 }
 
@@ -81,6 +83,14 @@ export interface Task {
   projectId?: string;      // Project this task belongs to (optional)
 }
 
+// Task update payload. The clear* flags remove an existing value, since an
+// undefined field is simply omitted from the request.
+export type TaskPatch = Partial<Task> & {
+  clearTopicId?: boolean;
+  clearProjectId?: boolean;
+  clearDueDate?: boolean;
+};
+
 // Topic - Module/domain you own (ongoing, never "done")
 export interface Topic {
   id: string;
@@ -109,6 +119,7 @@ export interface Notebook {
   name: string;
   color: NotebookColor;
   description?: string;
+  locked?: boolean;        // locked notebooks reject edits, deletes and card changes
   createdAt: string;
   updatedAt?: string;      // ISO datetime - last modification
   order: number;

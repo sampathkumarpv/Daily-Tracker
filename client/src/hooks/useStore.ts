@@ -1,6 +1,6 @@
 import { useState, useCallback, useEffect } from 'react';
 import type { Task, Notecard, Notebook, Reminder, View, Topic, Project } from '../types';
-import type { Status, NotebookColor, ProjectStatus } from '../types';
+import type { Status, NotebookColor, ProjectStatus, TaskPatch } from '../types';
 import { tasksApi } from '../api/tasks';
 import { notebooksApi } from '../api/notebooks';
 import { notecardsApi } from '../api/notecards';
@@ -46,7 +46,7 @@ export interface Store {
   moveTask: (taskId: string, status: Status) => void;
   reorderTasks: (status: Status, orderedIds: string[]) => void;
   addTask: (task: Omit<Task, 'id' | 'createdAt'>) => void;
-  updateTask: (id: string, patch: Partial<Task>) => void;
+  updateTask: (id: string, patch: TaskPatch) => void;
   toggleSubtask: (taskId: string, subtaskId: string) => void;
   deleteTask: (id: string) => void;
 
@@ -290,7 +290,7 @@ export function useStore(): Store {
     });
   }, []);
 
-  const updateTask = useCallback((id: string, patch: Partial<Task>) => {
+  const updateTask = useCallback((id: string, patch: TaskPatch) => {
     const existingTask = tasks.find(task => task.id === id);
     if (patch.subtasks && existingTask && patch.subtasks.length > existingTask.subtasks.length) {
       const addedSubtask = patch.subtasks[patch.subtasks.length - 1];

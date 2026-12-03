@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { C, FONTS, STATUS_META, rem } from '../../theme';
 import type { StatusKey } from '../../theme';
 import { SketchBox, SketchPill } from '../ui/SketchBox';
@@ -178,12 +178,18 @@ export function AllTasksView({ tasks, onTaskClick, onAddTask, onDeleteTask, filt
       )}
 
       <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 6 }}>
-        {filtered.map((t) => {
+        {filtered.map((t, index) => {
           const sm = STATUS_META[t.status as StatusKey];
           const isHovered = hoveredTaskId === t.id;
           return (
+            <Fragment key={t.id}>
+            {/* Dashed rule between rows so the plain list reads as separate items */}
+            {index > 0 && (
+              <div
+                style={{ borderTop: `1.5px dashed ${C.pencilLight}`, margin: `0 ${rem(14)}`, flexShrink: 0 }}
+              />
+            )}
             <div
-              key={t.id}
               onClick={() => onTaskClick(t.id)}
               onMouseEnter={() => setHoveredTaskId(t.id)}
               onMouseLeave={() => setHoveredTaskId(null)}
@@ -249,6 +255,7 @@ export function AllTasksView({ tasks, onTaskClick, onAddTask, onDeleteTask, filt
                 )}
               </div>
             </div>
+            </Fragment>
           );
         })}
 

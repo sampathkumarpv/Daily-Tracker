@@ -23,7 +23,25 @@ server:
 
 logging:
   level:
-    com.taskflow: DEBUG
+    com.suvadi: DEBUG
+
+# Owner sign-in. Set SUVADI_JWT_SECRET (32+ bytes) so sessions survive restarts.
+suvadi:
+  auth:
+    jwt-secret: ${SUVADI_JWT_SECRET:}
+    session-hours: ${SUVADI_SESSION_HOURS:168}
+    # Turn on when served over HTTPS so the session cookie is never sent over plain HTTP
+    cookie-secure: ${SUVADI_COOKIE_SECURE:false}
+    max-login-failures: 5
+    lockout-minutes: 15
+    oauth:
+      # Address the browser uses for the app; the Zoho redirect URI is built from it.
+      public-url: ${SUVADI_PUBLIC_URL:http://localhost:5173}
+      zoho:
+        client-id: ${SUVADI_ZOHO_CLIENT_ID:}
+        client-secret: ${SUVADI_ZOHO_CLIENT_SECRET:}
+        # Must match the data centre the Zoho account is on, e.g. https://accounts.zoho.in
+        accounts-domain: ${SUVADI_ZOHO_ACCOUNTS_DOMAIN:https://accounts.zoho.com}
 
 # Reminder Framework Configuration
 reminder:

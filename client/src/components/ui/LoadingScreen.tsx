@@ -17,7 +17,7 @@ const DEFAULT_MESSAGES = [
 ];
 
 export function LoadingScreen({
-  appName = 'TaskFlow',
+  appName = 'Suvadi',
   messages = DEFAULT_MESSAGES,
   error = null,
   onRetry,
